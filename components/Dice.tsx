@@ -32,9 +32,9 @@ const Dice: React.FC<DiceProps> = ({ value, isRolling }) => {
   const DiceComponent = diceComponents[displayValue - 1];
 
   return (
-    <div className="p-4 bg-slate-700 rounded-lg shadow-inner">
+    <div className="p-3 bg-slate-700 rounded-lg shadow-inner">
         <div className={`transition-transform duration-300 ${isRolling ? 'animate-spin' : ''}`}>
-             {DiceComponent && <DiceComponent className="w-20 h-20 text-white" />}
+             {DiceComponent && <DiceComponent className="w-16 h-16 text-white" />}
         </div>
     </div>
   );
