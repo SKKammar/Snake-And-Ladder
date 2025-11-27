@@ -1,0 +1,5 @@
+{
+  "name": "Circular Snake and Ladder",
+  "description": "A modern take on the classic Snake and Ladder game, featuring a unique concentric circle board design. Roll the dice and race to the center, climbing ladders and avoiding snakes along the way.",
+  "requestFramePermissions": []
+}
