@@ -2,32 +2,30 @@
 
 import React, { useMemo } from 'react';
 import { Player } from '../types';
-import { WINNING_POSITION, CIRCLE_CELLS, RADII, CENTER, CELL_RADIUS, BOARD_DIMENSION, PLAYER_TOKEN_SIZES_SVG_RADIUS } from '../constants';
+import { WINNING_POSITION, RADII, CENTER, CELL_RADIUS, BOARD_DIMENSION, PLAYER_TOKEN_SIZES_SVG_RADIUS } from '../constants';
 import PlayerToken from './PlayerToken';
 
 interface BoardProps {
   player: Player;
-  snakes: Map<number, number>;
-  ladders: Map<number, number>;
   animationDetails: { path: string; dur: string; } | null;
-  connectionPaths: Map<number, string>;
+  connectionColors: Map<number, string>;
   getPositionCoordinates: (position: number) => { x: number; y: number };
   circleIndex: number;
 }
 
-const Board: React.FC<BoardProps> = ({ player, snakes, ladders, animationDetails, connectionPaths, getPositionCoordinates, circleIndex }) => {
+const Board: React.FC<BoardProps> = ({ player, animationDetails, connectionColors, getPositionCoordinates, circleIndex }) => {
 
   const cells = useMemo(() => {
     return Array.from({ length: WINNING_POSITION }, (_, i) => {
       const position = i + 1;
       const { x, y } = getPositionCoordinates(position);
-      const isLadderStart = ladders.has(position);
-      const isSnakeStart = snakes.has(position);
+      
+      const connectionColor = connectionColors.get(position);
+      let color = connectionColor
+        ? connectionColor
+        : (position % 2 === 0) ? "fill-slate-700" : "fill-slate-600";
 
-      let color = (position % 2 === 0) ? "fill-slate-700" : "fill-slate-600";
-      if(isLadderStart) color = "fill-green-500/50";
-      if(isSnakeStart) color = "fill-red-500/50";
-      if (position === WINNING_POSITION) color = "fill-yellow-500/70";
+      if (position === WINNING_POSITION) color = "fill-yellow-500/80";
 
       return (
         <g key={position}>
@@ -37,86 +35,15 @@ const Board: React.FC<BoardProps> = ({ player, snakes, ladders, animationDetails
             y={y}
             textAnchor="middle"
             dominantBaseline="central"
-            className="fill-white font-bold text-[10px]"
+            className="fill-white font-bold text-[10px] pointer-events-none"
           >
             {position}
           </text>
         </g>
       );
     });
-  }, [ladders, snakes, getPositionCoordinates]);
-
-  const snakesElements = useMemo(() => {
-    return Array.from(connectionPaths.entries()).map(([start, path]) => {
-      if (snakes.has(start)) {
-        return (
-          <path
-            key={`snake-${start}`}
-            d={path}
-            className="stroke-red-500"
-            strokeWidth="8"
-            fill="none"
-            strokeLinecap='round'
-            markerEnd="url(#arrow-red)"
-          />
-        );
-      }
-      return null;
-    });
-  }, [connectionPaths, snakes]);
-
-  const laddersElements = useMemo(() => {
-    const ladderWidth = CELL_RADIUS * 0.7;
-    const numRungs = 6;
-
-    return Array.from(ladders.keys()).map((start) => {
-        const end = ladders.get(start)!;
-        const startPos = getPositionCoordinates(start);
-        const endPos = getPositionCoordinates(end);
-
-        const dx = endPos.x - startPos.x;
-        const dy = endPos.y - startPos.y;
-        const len = Math.sqrt(dx * dx + dy * dy);
-        const normDx = dx / len;
-        const normDy = dy / len;
-        
-        const pDx = -normDy;
-        const pDy = normDx;
-
-        const rail1_x1 = startPos.x + pDx * ladderWidth;
-        const rail1_y1 = startPos.y + pDy * ladderWidth;
-        const rail1_x2 = endPos.x + pDx * ladderWidth;
-        const rail1_y2 = endPos.y + pDy * ladderWidth;
-
-        const rail2_x1 = startPos.x - pDx * ladderWidth;
-        const rail2_y1 = startPos.y - pDy * ladderWidth;
-        const rail2_x2 = endPos.x - pDx * ladderWidth;
-        const rail2_y2 = endPos.y - pDy * ladderWidth;
-
-        const rungs = [];
-        for (let i = 1; i <= numRungs; i++) {
-            const step = i / (numRungs + 1);
-            const rungCenterX = startPos.x + dx * step;
-            const rungCenterY = startPos.y + dy * step;
-            
-            const rung_x1 = rungCenterX - pDx * ladderWidth;
-            const rung_y1 = rungCenterY - pDy * ladderWidth;
-            const rung_x2 = rungCenterX + pDx * ladderWidth;
-            const rung_y2 = rungCenterY + pDy * ladderWidth;
-            rungs.push(<line key={`rung-${start}-${i}`} x1={rung_x1} y1={rung_y1} x2={rung_x2} y2={rung_y2} className="stroke-green-400" strokeWidth="4" />);
-        }
-
-        return (
-            <g key={`ladder-struct-${start}`}>
-                <line x1={rail1_x1} y1={rail1_y1} x2={rail1_x2} y2={rail1_y2} className="stroke-green-600" strokeWidth="5" strokeLinecap="round" />
-                <line x1={rail2_x1} y1={rail2_y1} x2={rail2_x2} y2={rail2_y2} className="stroke-green-600" strokeWidth="5" strokeLinecap="round" />
-                {rungs}
-            </g>
-        );
-    });
-}, [ladders, getPositionCoordinates]);
-
-
+  }, [connectionColors, getPositionCoordinates]);
+  
   const playerPosition = getPositionCoordinates(player.position);
   const animatedTokenRadius = PLAYER_TOKEN_SIZES_SVG_RADIUS[circleIndex] ?? PLAYER_TOKEN_SIZES_SVG_RADIUS[0];
 
@@ -124,9 +51,6 @@ const Board: React.FC<BoardProps> = ({ player, snakes, ladders, animationDetails
     <div className="relative w-full h-full">
       <svg viewBox={`0 0 ${BOARD_DIMENSION} ${BOARD_DIMENSION}`} className="w-full h-full">
         <defs>
-             <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="rgb(239 68 68)" />
-            </marker>
             <filter id="glow">
                 <feGaussianBlur stdDeviation="3.5" result="coloredBlur" />
                 <feMerge>
@@ -147,8 +71,6 @@ const Board: React.FC<BoardProps> = ({ player, snakes, ladders, animationDetails
           <text x={CENTER} y={CENTER + 50} textAnchor="middle" className="fill-yellow-200 font-black text-2xl tracking-widest">GOAL</text>
         </g>
         
-        {laddersElements}
-        {snakesElements}
         {cells}
 
         {animationDetails && (

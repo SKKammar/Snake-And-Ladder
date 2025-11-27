@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Board from './components/Board';
 import Dice from './components/Dice';
 import { Player, GameStatus } from './types';
-import { WINNING_POSITION, NUM_SNAKES, NUM_LADDERS, CIRCLE_CELLS, RADII, CENTER } from './constants';
+import { WINNING_POSITION, NUM_SNAKES, NUM_LADDERS, CIRCLE_CELLS, RADII, CENTER, SNAKE_COLORS, LADDER_COLORS } from './constants';
 
 const initialPlayer: Player = {
   id: 1,
@@ -71,6 +71,7 @@ const App: React.FC = () => {
   const [isRolling, setIsRolling] = useState<boolean>(false);
   const [snakes, setSnakes] = useState<Map<number, number>>(new Map());
   const [ladders, setLadders] = useState<Map<number, number>>(new Map());
+  const [connectionColors, setConnectionColors] = useState<Map<number, string>>(new Map());
   const [animationDetails, setAnimationDetails] = useState<{ path: string; dur: string; } | null>(null);
 
   const circleIndex = useMemo(() => getCircleIndexForPosition(player.position), [player.position]);
@@ -79,19 +80,18 @@ const App: React.FC = () => {
     const occupiedPositions = new Set<number>([1, WINNING_POSITION]);
     const newSnakes = new Map<number, number>();
     const newLadders = new Map<number, number>();
+    const newConnectionColors = new Map<number, string>();
     const minNumericalDistance = 10;
-    const maxCircleSpan = 3; // A snake/ladder can't span more than this many circles
+    const maxCircleSpan = 3; 
 
+    let snakeColorIndex = 0;
     // Generate snakes
     for (let i = 0; i < NUM_SNAKES; i++) {
         let start, end, startCircle, endCircle;
         let attempts = 0;
         do {
             attempts++;
-            if (attempts > 200) {
-                console.warn("Could not place a valid snake. Skipping.");
-                break;
-            }
+            if (attempts > 200) break;
             start = Math.floor(Math.random() * (WINNING_POSITION - minNumericalDistance)) + minNumericalDistance;
             end = Math.floor(Math.random() * (start - minNumericalDistance)) + 1;
             startCircle = getCircleIndexForPosition(start);
@@ -99,8 +99,8 @@ const App: React.FC = () => {
         } while (
             occupiedPositions.has(start) || 
             occupiedPositions.has(end) || 
-            startCircle < endCircle || // Snakes must go to an outer or same circle (lower index)
-            startCircle - endCircle > maxCircleSpan // Constraint on circle span
+            startCircle < endCircle || 
+            startCircle - endCircle > maxCircleSpan
         );
         
         if (attempts > 200) continue;
@@ -108,18 +108,20 @@ const App: React.FC = () => {
         occupiedPositions.add(start);
         occupiedPositions.add(end);
         newSnakes.set(start, end);
+        const color = SNAKE_COLORS[snakeColorIndex % SNAKE_COLORS.length];
+        newConnectionColors.set(start, color);
+        newConnectionColors.set(end, color);
+        snakeColorIndex++;
     }
 
+    let ladderColorIndex = 0;
     // Generate ladders
     for (let i = 0; i < NUM_LADDERS; i++) {
         let start, end, startCircle, endCircle;
         let attempts = 0;
         do {
             attempts++;
-            if (attempts > 200) {
-                console.warn("Could not place a valid ladder. Skipping.");
-                break;
-            }
+            if (attempts > 200) break;
             start = Math.floor(Math.random() * (WINNING_POSITION - minNumericalDistance)) + 1;
             end = Math.floor(Math.random() * (WINNING_POSITION - start - minNumericalDistance)) + start + minNumericalDistance;
             startCircle = getCircleIndexForPosition(start);
@@ -127,8 +129,8 @@ const App: React.FC = () => {
         } while (
             occupiedPositions.has(start) || 
             occupiedPositions.has(end) ||
-            endCircle < startCircle || // Ladders must go to an inner or same circle (higher index)
-            endCircle - startCircle > maxCircleSpan // Constraint on circle span
+            endCircle < startCircle ||
+            endCircle - startCircle > maxCircleSpan
         );
 
         if (attempts > 200) continue;
@@ -136,9 +138,14 @@ const App: React.FC = () => {
         occupiedPositions.add(start);
         occupiedPositions.add(end);
         newLadders.set(start, end);
+        const color = LADDER_COLORS[ladderColorIndex % LADDER_COLORS.length];
+        newConnectionColors.set(start, color);
+        newConnectionColors.set(end, color);
+        ladderColorIndex++;
     }
     setSnakes(newSnakes);
     setLadders(newLadders);
+    setConnectionColors(newConnectionColors);
   }, []);
 
   useEffect(() => {
@@ -152,28 +159,10 @@ const App: React.FC = () => {
     for(const [start, end] of allConnections) {
         const startPos = getPositionCoordinates(start);
         const endPos = getPositionCoordinates(end);
-        const isSnake = snakes.has(start);
         
-        if (isSnake) {
-            const dx = endPos.x - startPos.x;
-            const dy = endPos.y - startPos.y;
-            const dist = Math.sqrt(dx*dx + dy*dy);
-            const perpX = -dy / dist;
-            const perpY = dx / dist;
-
-            const curveAmount = dist * 0.15; // Reduced from 0.2 for a tighter curve
-            const cp1x = startPos.x + dx * 0.25 + perpX * curveAmount;
-            const cp1y = startPos.y + dy * 0.25 + perpY * curveAmount;
-            const cp2x = startPos.x + dx * 0.75 - perpX * curveAmount;
-            const cp2y = startPos.y + dy * 0.75 - perpY * curveAmount;
-            
-            paths.set(start, `M ${startPos.x} ${startPos.y} C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${endPos.x} ${endPos.y}`);
-        } else {
-             // Ladder path is handled visually in Board.tsx, this is for animation
-             const controlX = (startPos.x + endPos.x) / 2;
-             const controlY = (startPos.y + endPos.y) / 2;
-             paths.set(start, `M ${startPos.x} ${startPos.y} Q ${controlX} ${controlY} ${endPos.x} ${endPos.y}`);
-        }
+        const controlX = (startPos.x + endPos.x) / 2;
+        const controlY = (startPos.y + endPos.y) / 2;
+        paths.set(start, `M ${startPos.x} ${startPos.y} Q ${controlX} ${controlY} ${endPos.x} ${endPos.y}`);
     }
     return paths;
   }, [ladders, snakes]);
@@ -202,14 +191,14 @@ const App: React.FC = () => {
       let currentPosition = player.position === 0 ? 1 : player.position;
       
       if (player.position === 0 && roll !== 6) {
-          setMessage(`You need to roll a 6 to start! You rolled a ${roll}.`);
+          setMessage(`You need a 6 to start!`);
           setIsRolling(false);
           return;
       }
       if (player.position === 0 && roll === 6) {
           currentPosition = 1;
           setPlayer(prev => ({...prev, position: 1}));
-          setMessage(`You rolled a 6 and started the game!`);
+          setMessage(`You rolled a 6 to start!`);
           setIsRolling(false);
           return;
       }
@@ -217,12 +206,12 @@ const App: React.FC = () => {
       let newPosition = currentPosition + roll;
 
       if (newPosition > WINNING_POSITION) {
-        setMessage(`You rolled a ${roll}. You need exactly ${WINNING_POSITION - currentPosition} to win.`);
+        setMessage(`You need ${WINNING_POSITION - currentPosition} to win.`);
         setIsRolling(false);
         return;
       }
       
-      setMessage(`You rolled a ${roll}. Moving to ${newPosition}...`);
+      setMessage(`Rolled a ${roll}, moving...`);
       setPlayer(prev => ({ ...prev, position: newPosition }));
 
       setTimeout(() => {
@@ -237,56 +226,53 @@ const App: React.FC = () => {
                 setAnimationDetails({ path, dur: '1.5s' });
 
                 setTimeout(() => {
-                    setMessage(snakeEnd ? `Slid down to ${snakeEnd}!` : `Climbed up to ${ladderEnd}!`);
+                    setMessage(snakeEnd ? `Slid to ${snakeEnd}!` : `Climbed to ${ladderEnd}!`);
                     setPlayer(prev => ({ ...prev, position: finalDestination }));
                     setAnimationDetails(null);
                      if (finalDestination === WINNING_POSITION) {
                         setGameStatus(GameStatus.Finished);
-                        setMessage(`Congratulations! You've reached the end and won!`);
+                        setMessage(`Congratulations! You won!`);
                     }
                     setIsRolling(false);
-                }, 1500); // Animation duration
+                }, 1500);
                 return;
             }
         }
         
         if (newPosition === WINNING_POSITION) {
           setGameStatus(GameStatus.Finished);
-          setMessage(`Congratulations! You've reached the end and won!`);
+          setMessage(`Congratulations! You won!`);
         }
         setIsRolling(false);
 
-      }, 700); // Initial move duration
+      }, 700);
 
-    }, 1000); // Dice roll duration
+    }, 1000);
   };
 
   return (
     <div className="h-screen flex flex-col items-center justify-center p-2 font-sans">
       <header className="text-center mb-2">
-        <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-600">
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-600">
           Circular Snake & Ladder
         </h1>
-        <p className="text-slate-400 mt-1 text-sm">A new twist on a classic game</p>
       </header>
       
-      <main className="flex flex-col md:flex-row items-center justify-center gap-4 w-full max-w-6xl">
-        <div className="w-full max-w-[300px] sm:max-w-[400px] md:max-w-[500px] lg:max-w-[600px] aspect-square">
+      <main className="flex flex-col lg:flex-row items-center justify-center gap-4 w-full max-w-7xl mx-auto h-[85vh]">
+        <div className="flex-grow w-full h-full lg:w-auto">
           <Board 
             player={player} 
-            snakes={snakes} 
-            ladders={ladders} 
             animationDetails={animationDetails} 
-            connectionPaths={connectionPaths}
+            connectionColors={connectionColors}
             getPositionCoordinates={getPositionCoordinates}
             circleIndex={circleIndex}
           />
         </div>
 
-        <div className="flex flex-col items-center gap-4 p-4 bg-slate-800/50 rounded-2xl shadow-lg border border-slate-700 w-full max-w-sm">
+        <div className="flex flex-col items-center justify-center gap-4 p-4 bg-slate-800/50 rounded-2xl shadow-lg border border-slate-700 w-full lg:w-72 flex-shrink-0">
           <div className="text-center w-full">
-            <h2 className="text-xl font-semibold text-slate-200">Game Status</h2>
-            <p className="mt-2 text-lg min-h-[4rem] text-yellow-300 flex items-center justify-center text-center px-2">{message}</p>
+            <h2 className="text-lg font-semibold text-slate-200">Game Status</h2>
+            <p className="mt-1 text-base min-h-[3rem] text-yellow-300 flex items-center justify-center text-center px-2">{message}</p>
           </div>
 
           <div className="flex items-center justify-center gap-4 w-full">
@@ -295,13 +281,13 @@ const App: React.FC = () => {
                <button
                 onClick={handleRollDice}
                 disabled={isRolling || gameStatus === GameStatus.Finished}
-                className="px-5 py-2 bg-indigo-600 text-white font-bold rounded-lg shadow-md hover:bg-indigo-500 disabled:bg-slate-600 disabled:cursor-not-allowed transition-all duration-300 transform hover:scale-105"
+                className="px-4 py-2 bg-indigo-600 text-white font-bold rounded-lg shadow-md hover:bg-indigo-500 disabled:bg-slate-600 disabled:cursor-not-allowed transition-all duration-300 transform hover:scale-105 text-sm"
               >
                 {isRolling ? 'Rolling...' : (gameStatus === GameStatus.NotStarted ? 'Start' : 'Roll')}
               </button>
               <button
                 onClick={resetGame}
-                className="px-5 py-2 bg-pink-600 text-white font-bold rounded-lg shadow-md hover:bg-pink-500 transition-all duration-300 transform hover:scale-105"
+                className="px-4 py-2 bg-pink-600 text-white font-bold rounded-lg shadow-md hover:bg-pink-500 transition-all duration-300 transform hover:scale-105 text-sm"
               >
                 {gameStatus === GameStatus.Finished ? 'Play Again' : 'New Game'}
               </button>
